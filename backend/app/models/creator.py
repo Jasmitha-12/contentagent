@@ -34,6 +34,7 @@ class CreatorProfile(Base):
     # Step 1: Basics & Identity
     creator_name: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     instagram_handle: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    youtube_handle: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     creator_description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     creator_type: Mapped[str] = mapped_column(String(64), default="solo_creator", nullable=False)
     primary_platform: Mapped[str] = mapped_column(String(64), default="instagram", nullable=False)

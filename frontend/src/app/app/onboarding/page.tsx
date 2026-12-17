@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -110,6 +111,24 @@ function splitComma(text: string): string[] {
 }
 
 const HANDLE_REGEX = /^[A-Za-z0-9._]{1,30}$/;
+const YOUTUBE_HANDLE_REGEX = /^(?![.-])[A-Za-z0-9._-]{3,30}(?<![.-])$/;
+const PRESET_PROFILE_CATEGORIES = [
+  { value: "solo_creator", label: "Independent Creator" },
+  { value: "educator", label: "Educator / Specialist" },
+  { value: "founder", label: "Founder / Personal Brand" },
+  { value: "visual_artist", label: "Photographer / Filmmaker" },
+  { value: "agency_managed", label: "Agency-Represented Creator" },
+] as const;
+const PRESET_CATEGORY_VALUES = new Set<string>(PRESET_PROFILE_CATEGORIES.map((c) => c.value));
+
+interface HandleCheckState {
+  handle: string;
+  verified: boolean;
+  status: string;
+  profile_url: string | null;
+  display_name?: string | null;
+  message: string;
+}
 
 export default function EditorialOnboardingPage() {
   const router = useRouter();
@@ -123,13 +142,15 @@ export default function EditorialOnboardingPage() {
 
   // Instagram handle verification state (compulsory in Step 1)
   const [verifyingHandle, setVerifyingHandle] = useState(false);
-  const [handleCheck, setHandleCheck] = useState<{
-    handle: string;
-    verified: boolean;
-    status: string;
-    profile_url: string | null;
-    message: string;
-  } | null>(null);
+  const [handleCheck, setHandleCheck] = useState<HandleCheckState | null>(null);
+
+  // YouTube handle verification state (optional in Step 1)
+  const [verifyingYouTube, setVerifyingYouTube] = useState(false);
+  const [youtubeCheck, setYoutubeCheck] = useState<HandleCheckState | null>(null);
+
+  // Custom Profile Category ("Other")
+  const [isCustomCategory, setIsCustomCategory] = useState(false);
+  const [customCategoryText, setCustomCategoryText] = useState("");
 
   const [customNicheOpen, setCustomNicheOpen] = useState(false);
   const [customNicheText, setCustomNicheText] = useState("");
@@ -153,6 +174,10 @@ export default function EditorialOnboardingPage() {
         setExploreStr(data.topics_to_cover.join(", "));
         setAvoidStr(data.topics_to_avoid.join(", "));
         setCustomStyleNote(data.storytelling_style || "");
+        if (data.creator_type && !PRESET_CATEGORY_VALUES.has(data.creator_type)) {
+          setIsCustomCategory(true);
+          setCustomCategoryText(data.creator_type);
+        }
         if (data.sub_niche) {
           setCustomNicheText(data.sub_niche);
           if (!NICHE_SUGGESTIONS.includes(data.primary_niche) && data.primary_niche) {
@@ -222,6 +247,28 @@ export default function EditorialOnboardingPage() {
     }
   };
 
+  const handleVerifyYouTube = async () => {
+    if (!profile) return;
+    const cleaned = (profile.youtube_handle || "").trim().replace(/^@/, "");
+    if (!cleaned) {
+      setError("Please enter your YouTube handle before verifying.");
+      return;
+    }
+    setVerifyingYouTube(true);
+    setError(null);
+    try {
+      const res = await api.verifyYouTubeHandle(cleaned);
+      setYoutubeCheck(res);
+      if (res.status === "not_found" || res.status === "invalid_format") {
+        setError(res.message);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to verify YouTube handle.");
+    } finally {
+      setVerifyingYouTube(false);
+    }
+  };
+
   const validateCurrentStep = (): string | null => {
     if (!profile) return "Profile not loaded.";
     if (step === 1) {
@@ -241,6 +288,23 @@ export default function EditorialOnboardingPage() {
       }
       if (handleCheck.status === "not_found" || handleCheck.status === "invalid_format") {
         return handleCheck.message;
+      }
+      const ytHandle = (profile.youtube_handle || "").trim().replace(/^@/, "");
+      if (ytHandle) {
+        if (!YOUTUBE_HANDLE_REGEX.test(ytHandle)) {
+          return "YouTube handle must be 3–30 characters using letters, numbers, periods, hyphens, or underscores.";
+        }
+        const ytCheckedForCurrent =
+          youtubeCheck && youtubeCheck.handle.toLowerCase() === ytHandle.toLowerCase();
+        if (!ytCheckedForCurrent) {
+          return "Please click 'Verify Handle' to verify your YouTube handle, or leave it blank.";
+        }
+        if (youtubeCheck.status === "not_found" || youtubeCheck.status === "invalid_format") {
+          return youtubeCheck.message;
+        }
+      }
+      if (isCustomCategory && !customCategoryText.trim()) {
+        return "Please type your custom profile category or select one from the list.";
       }
     }
     if (step === 2) {
@@ -270,6 +334,10 @@ export default function EditorialOnboardingPage() {
     setError(null);
     try {
       const cleanedHandle = profile.instagram_handle.trim().replace(/^@/, "");
+      const cleanedYouTubeHandle = (profile.youtube_handle || "").trim().replace(/^@/, "");
+      const resolvedCreatorType = isCustomCategory
+        ? customCategoryText.trim() || "other"
+        : profile.creator_type;
       const resolvedPrimaryNiche =
         profile.primary_niche.trim() ||
         profile.categories[0] ||
@@ -282,8 +350,10 @@ export default function EditorialOnboardingPage() {
       const updated = await api.updateOnboarding({
         creator_name: profile.creator_name.trim(),
         instagram_handle: cleanedHandle,
+        youtube_handle: cleanedYouTubeHandle,
         creator_description: profile.creator_description.trim(),
-        creator_type: profile.creator_type,
+        creator_type: resolvedCreatorType,
+        preferred_language: profile.preferred_language.trim(),
         primary_niche: resolvedPrimaryNiche,
         sub_niche: customNicheText.trim(),
         categories: profile.categories,
@@ -545,9 +615,13 @@ export default function EditorialOnboardingPage() {
                             : "text-terracotta"
                       }`}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      {handleCheck.verified ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      )}
                       <span>{handleCheck.message}</span>
-                      {handleCheck.profile_url && (
+                      {handleCheck.verified && handleCheck.profile_url && (
                         <a
                           href={handleCheck.profile_url}
                           target="_blank"
@@ -563,6 +637,79 @@ export default function EditorialOnboardingPage() {
                     <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-ink-muted">
                       <ShieldCheck className="h-3 w-3 text-denim" />
                       Required — click &ldquo;Verify Handle&rdquo; to check your Instagram profile.
+                    </p>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="ob-youtube" className="block text-xs font-bold text-ink">
+                    YouTube Handle <span className="font-normal text-ink-muted">(Optional)</span>
+                  </label>
+                  <div className="mt-1.5 flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-muted">
+                        @
+                      </span>
+                      <input
+                        id="ob-youtube"
+                        value={profile.youtube_handle || ""}
+                        onChange={(e) => {
+                          setProfile({
+                            ...profile,
+                            youtube_handle: e.target.value.replace(/^@/, ""),
+                          });
+                          setYoutubeCheck(null);
+                        }}
+                        placeholder="yourchannel"
+                        className="studio-input w-full py-2.5 pl-8 pr-3.5 text-sm"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={verifyingYouTube || !(profile.youtube_handle || "").trim()}
+                      onClick={() => void handleVerifyYouTube()}
+                      className="pill-btn shrink-0 bg-denim px-3.5 py-2 text-xs font-bold text-white hover:bg-denim-dark disabled:opacity-50"
+                    >
+                      {verifyingYouTube ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Verify Handle"
+                      )}
+                    </button>
+                  </div>
+
+                  {youtubeCheck ? (
+                    <div
+                      className={`mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold ${
+                        youtubeCheck.verified
+                          ? "text-eucalyptus-dark"
+                          : youtubeCheck.status === "not_found" || youtubeCheck.status === "invalid_format"
+                            ? "text-crimson"
+                            : "text-terracotta"
+                      }`}
+                    >
+                      {youtubeCheck.verified ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>{youtubeCheck.message}</span>
+                      {youtubeCheck.verified && youtubeCheck.profile_url && (
+                        <a
+                          href={youtubeCheck.profile_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 underline"
+                        >
+                          Open channel
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-ink-muted">
+                      <ShieldCheck className="h-3 w-3 text-denim" />
+                      Optional — enter your YouTube handle and click &ldquo;Verify Handle&rdquo; to confirm your channel.
                     </p>
                   )}
                 </div>
@@ -589,16 +736,39 @@ export default function EditorialOnboardingPage() {
                   </label>
                   <select
                     id="ob-type"
-                    value={profile.creator_type}
-                    onChange={(e) => setProfile({ ...profile, creator_type: e.target.value })}
+                    value={isCustomCategory ? "other" : profile.creator_type}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "other") {
+                        setIsCustomCategory(true);
+                        setProfile({ ...profile, creator_type: customCategoryText.trim() || "other" });
+                      } else {
+                        setIsCustomCategory(false);
+                        setProfile({ ...profile, creator_type: val });
+                      }
+                    }}
                     className="studio-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   >
-                    <option value="solo_creator">Independent Creator</option>
-                    <option value="educator">Educator / Specialist</option>
-                    <option value="founder">Founder / Personal Brand</option>
-                    <option value="visual_artist">Photographer / Filmmaker</option>
-                    <option value="agency_managed">Agency-Represented Creator</option>
+                    {PRESET_PROFILE_CATEGORIES.map((cat) => (
+                      <option key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </option>
+                    ))}
+                    <option value="other">Other (Type your own)</option>
                   </select>
+                  {isCustomCategory && (
+                    <input
+                      id="ob-type-custom"
+                      value={customCategoryText}
+                      maxLength={64}
+                      onChange={(e) => {
+                        setCustomCategoryText(e.target.value);
+                        setProfile({ ...profile, creator_type: e.target.value });
+                      }}
+                      placeholder="Type your profile category (e.g., Tech Reviewer, Fitness Coach)"
+                      className="studio-input mt-2 w-full px-3.5 py-2 text-sm"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -1004,9 +1174,15 @@ export default function EditorialOnboardingPage() {
                     title: "Creator Identity",
                     lines: [
                       profile.creator_name || "Not provided",
-                      profile.instagram_handle ? `@${profile.instagram_handle} (self-reported)` : "No handle provided",
+                      profile.instagram_handle ? `Instagram: @${profile.instagram_handle}` : "No Instagram handle provided",
+                      profile.youtube_handle ? `YouTube: @${profile.youtube_handle}` : "",
+                      `Category: ${
+                        PRESET_PROFILE_CATEGORIES.find((c) => c.value === profile.creator_type)?.label ||
+                        profile.creator_type ||
+                        "Not specified"
+                      }`,
                       profile.creator_description || "No description",
-                    ],
+                    ].filter(Boolean),
                   },
                   {
                     stepNum: 2,

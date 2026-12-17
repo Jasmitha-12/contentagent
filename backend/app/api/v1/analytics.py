@@ -1,3 +1,4 @@
+import html
 import json
 import re
 from datetime import UTC, datetime
@@ -83,12 +84,38 @@ async def list_integrations(
     ]
 
 
+_OG_TITLE_RE = re.compile(
+    r'<meta[^>]+(?:property=["\']og:title["\'][^>]+content=["\']([^"\']*)["\']'
+    r'|content=["\']([^"\']*)["\'][^>]+property=["\']og:title["\'])',
+    re.IGNORECASE,
+)
+_OG_URL_RE = re.compile(
+    r'<meta[^>]+(?:property=["\']og:url["\'][^>]+content=["\']([^"\']*)["\']'
+    r'|content=["\']([^"\']*)["\'][^>]+property=["\']og:url["\'])',
+    re.IGNORECASE,
+)
+_CANONICAL_RE = re.compile(
+    r'<link[^>]+(?:rel=["\']canonical["\'][^>]+href=["\']([^"\']*)["\']'
+    r'|href=["\']([^"\']*)["\'][^>]+rel=["\']canonical["\'])',
+    re.IGNORECASE,
+)
+_YOUTUBE_HANDLE_RE = re.compile(r"^(?![.-])[A-Za-z0-9._-]{3,30}(?<![.-])$")
+
+
+def _first_match(pattern: re.Pattern[str], text: str) -> str | None:
+    match = pattern.search(text)
+    if not match:
+        return None
+    raw = match.group(1) if match.group(1) is not None else match.group(2)
+    return html.unescape(raw).strip() if raw else None
+
+
 @router.get("/integrations/instagram/verify-handle")
 async def verify_instagram_handle(
     handle: str = Query(..., min_length=1, max_length=64),
     ctx: TenantContext = Depends(get_tenant_context),
 ) -> dict[str, object]:
-    """Validate Instagram handle format and check public profile reachability."""
+    """Validate Instagram handle format and check public profile existence via Open Graph metadata."""
     _ = ctx
     cleaned = handle.strip().lstrip("@")
     if (
@@ -103,6 +130,7 @@ async def verify_instagram_handle(
             "verified": False,
             "status": "invalid_format",
             "profile_url": None,
+            "display_name": None,
             "message": (
                 "Invalid Instagram handle. Use 1–30 letters, numbers, periods, or underscores "
                 "(cannot start/end with a period or contain consecutive periods)."
@@ -112,12 +140,150 @@ async def verify_instagram_handle(
     profile_url = f"https://www.instagram.com/{cleaned}/"
     try:
         async with httpx.AsyncClient(
-            timeout=6.0,
+            timeout=8.0,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Creatored/1.0",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+        ) as http_client:
+            resp = await http_client.get(profile_url)
+
+        final_url = str(resp.url).lower()
+        if resp.status_code == 404:
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "not_found",
+                "profile_url": profile_url,
+                "display_name": None,
+                "message": f"Couldn't find @{cleaned} on Instagram. Please check the username and try again.",
+            }
+
+        if resp.status_code in (403, 429) or "/accounts/login" in final_url:
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "rate_limited",
+                "profile_url": profile_url,
+                "display_name": None,
+                "message": (
+                    f"Instagram temporarily rate-limited verification for @{cleaned}. "
+                    "Please try again in a moment."
+                ),
+            }
+
+        if resp.status_code == 200:
+            body_head = resp.text[:40000]
+            body_lower = body_head.lower()
+            if (
+                "page isn't available" in body_lower
+                or "sorry, this page isn&#039;t available" in body_lower
+            ):
+                return {
+                    "handle": cleaned,
+                    "valid_format": True,
+                    "verified": False,
+                    "status": "not_found",
+                    "profile_url": profile_url,
+                    "display_name": None,
+                    "message": f"Couldn't find @{cleaned} on Instagram. Please check the username and try again.",
+                }
+
+            og_title = _first_match(_OG_TITLE_RE, body_head)
+            og_url = _first_match(_OG_URL_RE, body_head)
+            handle_lower = cleaned.lower()
+
+            title_matches = bool(og_title and f"(@{handle_lower})" in og_title.lower())
+            url_matches = bool(og_url and f"instagram.com/{handle_lower}" in og_url.lower())
+
+            if title_matches or url_matches:
+                display_name = None
+                if og_title and " (@" in og_title:
+                    candidate = og_title.split(" (@", 1)[0].strip()
+                    if candidate and candidate.lower() != handle_lower:
+                        display_name = candidate
+                label = f"{display_name} (@{cleaned})" if display_name else f"@{cleaned}"
+                return {
+                    "handle": cleaned,
+                    "valid_format": True,
+                    "verified": True,
+                    "status": "verified_public",
+                    "profile_url": profile_url,
+                    "display_name": display_name,
+                    "message": f"Verified Instagram profile: {label}.",
+                }
+
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "not_found",
+                "profile_url": profile_url,
+                "display_name": None,
+                "message": f"Couldn't find @{cleaned} on Instagram. Please check the username and try again.",
+            }
+
+        return {
+            "handle": cleaned,
+            "valid_format": True,
+            "verified": False,
+            "status": "rate_limited",
+            "profile_url": profile_url,
+            "display_name": None,
+            "message": (
+                f"Instagram returned HTTP {resp.status_code} while verifying @{cleaned}. "
+                "Please try again in a moment."
+            ),
+        }
+    except Exception:
+        return {
+            "handle": cleaned,
+            "valid_format": True,
+            "verified": False,
+            "status": "network_unavailable",
+            "profile_url": profile_url,
+            "display_name": None,
+            "message": (
+                f"Could not reach Instagram right now to verify @{cleaned}. "
+                "Check your connection and try again."
+            ),
+        }
+
+
+@router.get("/integrations/youtube/verify-handle")
+async def verify_youtube_handle(
+    handle: str = Query(..., min_length=1, max_length=64),
+    ctx: TenantContext = Depends(get_tenant_context),
+) -> dict[str, object]:
+    """Validate YouTube handle format and check public channel existence."""
+    _ = ctx
+    cleaned = handle.strip().lstrip("@")
+    if not _YOUTUBE_HANDLE_RE.match(cleaned):
+        return {
+            "handle": cleaned,
+            "valid_format": False,
+            "verified": False,
+            "status": "invalid_format",
+            "profile_url": None,
+            "display_name": None,
+            "message": (
+                "Invalid YouTube handle. Use 3–30 letters, numbers, periods, hyphens, or "
+                "underscores (cannot start or end with a period or hyphen)."
+            ),
+        }
+
+    profile_url = f"https://www.youtube.com/@{cleaned}"
+    try:
+        async with httpx.AsyncClient(
+            timeout=8.0,
             follow_redirects=True,
             headers={
                 "User-Agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                    "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
                 ),
                 "Accept-Language": "en-US,en;q=0.9",
             },
@@ -131,30 +297,58 @@ async def verify_instagram_handle(
                 "verified": False,
                 "status": "not_found",
                 "profile_url": profile_url,
-                "message": f"@{cleaned} was not found on Instagram. Check the spelling and try again.",
+                "display_name": None,
+                "message": f"Couldn't find @{cleaned} on YouTube. Please check the handle and try again.",
             }
 
-        body_lower = resp.text[:4000].lower()
-        if resp.status_code == 200 and (
-            "page isn't available" in body_lower or "sorry, this page isn&#039;t available" in body_lower
-        ):
+        if resp.status_code in (403, 429):
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "rate_limited",
+                "profile_url": profile_url,
+                "display_name": None,
+                "message": (
+                    f"YouTube temporarily rate-limited verification for @{cleaned}. "
+                    "Please try again in a moment."
+                ),
+            }
+
+        if resp.status_code == 200:
+            body_text = resp.text
+            og_title = _first_match(_OG_TITLE_RE, body_text)
+            canonical = _first_match(_CANONICAL_RE, body_text)
+
+            has_channel_meta = bool(
+                (og_title and og_title.lower() not in {"youtube", "404 not found"})
+                and (
+                    not canonical
+                    or "/channel/" in canonical.lower()
+                    or f"/@{cleaned.lower()}" in canonical.lower()
+                )
+            )
+
+            if has_channel_meta:
+                label = f"{og_title} (@{cleaned})" if og_title else f"@{cleaned}"
+                return {
+                    "handle": cleaned,
+                    "valid_format": True,
+                    "verified": True,
+                    "status": "verified_public",
+                    "profile_url": profile_url,
+                    "display_name": og_title,
+                    "message": f"Verified YouTube channel: {label}.",
+                }
+
             return {
                 "handle": cleaned,
                 "valid_format": True,
                 "verified": False,
                 "status": "not_found",
                 "profile_url": profile_url,
-                "message": f"@{cleaned} does not appear to exist on Instagram.",
-            }
-
-        if resp.status_code == 200:
-            return {
-                "handle": cleaned,
-                "valid_format": True,
-                "verified": True,
-                "status": "verified_public",
-                "profile_url": profile_url,
-                "message": f"Verified public Instagram profile for @{cleaned}.",
+                "display_name": None,
+                "message": f"Couldn't find @{cleaned} on YouTube. Please check the handle and try again.",
             }
 
         return {
@@ -163,9 +357,10 @@ async def verify_instagram_handle(
             "verified": False,
             "status": "rate_limited",
             "profile_url": profile_url,
+            "display_name": None,
             "message": (
-                f"Handle format for @{cleaned} is valid, but Instagram rate-limited automated "
-                f"lookup (HTTP {resp.status_code}). Open the link to confirm your handle."
+                f"YouTube returned HTTP {resp.status_code} while verifying @{cleaned}. "
+                "Please try again in a moment."
             ),
         }
     except Exception:
@@ -175,9 +370,10 @@ async def verify_instagram_handle(
             "verified": False,
             "status": "network_unavailable",
             "profile_url": profile_url,
+            "display_name": None,
             "message": (
-                f"Handle format for @{cleaned} is valid, but Instagram could not be reached "
-                "right now. Open the profile link to confirm."
+                f"Could not reach YouTube right now to verify @{cleaned}. "
+                "Check your connection and try again."
             ),
         }
 

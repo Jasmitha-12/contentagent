@@ -196,3 +196,128 @@ async def test_flashcard_questionnaire_persistence_isolation_and_persona_generat
     assert gen.status_code == 201, gen.text
     assert gen.json()["active_version"]["source"] == "gemini"
     assert "Launch a weekly AI series" in captured_prompt["user_prompt"]
+
+
+@pytest.mark.asyncio
+async def test_instagram_and_youtube_handle_verification_and_custom_category(
+    client, monkeypatch
+):
+    from app.api.v1 import analytics as analytics_api
+
+    reg = await register_user(client, "verify_handles@example.com", "Verify Handles")
+    headers = auth_headers(reg["access_token"])
+
+    class _FakeResp:
+        def __init__(self, status_code: int, text: str, url: str):
+            self.status_code = status_code
+            self.text = text
+            self.url = url
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url: str):
+            if "instagram.com/real_creator/" in url:
+                return _FakeResp(
+                    200,
+                    '<html><head><meta property="og:title" content="Real Creator (&#064;real_creator) • Instagram photos and videos" />'
+                    '<meta property="og:url" content="https://www.instagram.com/real_creator/" /></head></html>',
+                    url,
+                )
+            if "instagram.com/ghost_user_999/" in url:
+                return _FakeResp(
+                    200,
+                    "<html><head><title>Instagram</title></head><body></body></html>",
+                    url,
+                )
+            if "youtube.com/@RealChannel" in url:
+                return _FakeResp(
+                    200,
+                    '<html><head><meta property="og:title" content="Real Channel" />'
+                    '<link rel="canonical" href="https://www.youtube.com/channel/UC1234567890" /></head></html>',
+                    url,
+                )
+            if "youtube.com/@NoSuchChannel999" in url:
+                return _FakeResp(404, "<html><head><title>404 Not Found</title></head></html>", url)
+            return _FakeResp(404, "", url)
+
+    monkeypatch.setattr(analytics_api.httpx, "AsyncClient", _FakeAsyncClient)
+
+    # Instagram: real profile verified
+    ig_ok = await client.get(
+        "/api/v1/integrations/instagram/verify-handle?handle=@real_creator",
+        headers=headers,
+    )
+    assert ig_ok.status_code == 200
+    assert ig_ok.json()["verified"] is True
+    assert ig_ok.json()["status"] == "verified_public"
+    assert ig_ok.json()["display_name"] == "Real Creator"
+
+    # Instagram: non-existent handle with generic 200 shell is detected as not_found
+    ig_missing = await client.get(
+        "/api/v1/integrations/instagram/verify-handle?handle=ghost_user_999",
+        headers=headers,
+    )
+    assert ig_missing.status_code == 200
+    assert ig_missing.json()["verified"] is False
+    assert ig_missing.json()["status"] == "not_found"
+
+    # Instagram: invalid format
+    ig_bad = await client.get(
+        "/api/v1/integrations/instagram/verify-handle?handle=bad..handle",
+        headers=headers,
+    )
+    assert ig_bad.status_code == 200
+    assert ig_bad.json()["status"] == "invalid_format"
+
+    # YouTube: real channel verified
+    yt_ok = await client.get(
+        "/api/v1/integrations/youtube/verify-handle?handle=@RealChannel",
+        headers=headers,
+    )
+    assert yt_ok.status_code == 200
+    assert yt_ok.json()["verified"] is True
+    assert yt_ok.json()["status"] == "verified_public"
+    assert yt_ok.json()["display_name"] == "Real Channel"
+
+    # YouTube: missing channel returns not_found
+    yt_missing = await client.get(
+        "/api/v1/integrations/youtube/verify-handle?handle=NoSuchChannel999",
+        headers=headers,
+    )
+    assert yt_missing.status_code == 200
+    assert yt_missing.json()["verified"] is False
+    assert yt_missing.json()["status"] == "not_found"
+
+    # YouTube: too short -> invalid_format
+    yt_bad = await client.get(
+        "/api/v1/integrations/youtube/verify-handle?handle=ab",
+        headers=headers,
+    )
+    assert yt_bad.status_code == 200
+    assert yt_bad.json()["status"] == "invalid_format"
+
+    # Persist youtube_handle and custom "Other" profile category
+    saved = await client.put(
+        "/api/v1/onboarding",
+        headers=headers,
+        json={
+            "creator_name": "Real Creator",
+            "instagram_handle": "@real_creator",
+            "youtube_handle": "@RealChannel",
+            "creator_type": "Tech Reviewer & Filmmaker",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["instagram_handle"] == "real_creator"
+    assert body["youtube_handle"] == "RealChannel"
+    assert body["creator_type"] == "Tech Reviewer & Filmmaker"
+

@@ -5,13 +5,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-_HANDLE_PATTERN = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+_HANDLE_PATTERN = re.compile(r"^(?!\.)(?!.*\.\.)[A-Za-z0-9._]{1,30}(?<!\.)$")
+_YOUTUBE_HANDLE_PATTERN = re.compile(r"^(?![.-])[A-Za-z0-9._-]{3,30}(?<![.-])$")
 
 
 class OnboardingUpdateRequest(BaseModel):
     # Step 1
     creator_name: str | None = Field(default=None, max_length=200)
     instagram_handle: str | None = Field(default=None, max_length=64)
+    youtube_handle: str | None = Field(default=None, max_length=64)
     creator_description: str | None = Field(default=None, max_length=1000)
     creator_type: str | None = Field(default=None, max_length=64)
     primary_platform: str | None = Field(default=None, max_length=64)
@@ -29,7 +31,21 @@ class OnboardingUpdateRequest(BaseModel):
             return ""
         if not _HANDLE_PATTERN.match(cleaned):
             raise ValueError(
-                "Instagram handle may contain only letters, numbers, periods, and underscores (max 30 characters)."
+                "Instagram handle may contain only letters, numbers, periods, and underscores (1–30 characters, no leading/trailing or consecutive periods)."
+            )
+        return cleaned
+
+    @field_validator("youtube_handle")
+    @classmethod
+    def validate_youtube_handle(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().lstrip("@")
+        if not cleaned:
+            return ""
+        if not _YOUTUBE_HANDLE_PATTERN.match(cleaned):
+            raise ValueError(
+                "YouTube handle must be 3–30 characters using letters, numbers, periods, hyphens, or underscores (no leading/trailing periods or hyphens)."
             )
         return cleaned
 
@@ -78,6 +94,7 @@ class CreatorProfileOut(BaseModel):
     workspace_id: UUID
     creator_name: str
     instagram_handle: str
+    youtube_handle: str = ""
     creator_description: str
     creator_type: str
     primary_platform: str

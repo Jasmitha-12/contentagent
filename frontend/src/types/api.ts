@@ -35,6 +35,7 @@ export interface CreatorProfile {
   workspace_id: string;
   creator_name: string;
   instagram_handle: string;
+  youtube_handle?: string;
   creator_description: string;
   creator_type: string;
   primary_platform: string;

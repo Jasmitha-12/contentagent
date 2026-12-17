@@ -220,8 +220,19 @@ export const api = {
       verified: boolean;
       status: "verified_public" | "not_found" | "invalid_format" | "rate_limited" | "network_unavailable";
       profile_url: string | null;
+      display_name?: string | null;
       message: string;
     }>(`/integrations/instagram/verify-handle?handle=${encodeURIComponent(handle)}`),
+  verifyYouTubeHandle: (handle: string) =>
+    request<{
+      handle: string;
+      valid_format: boolean;
+      verified: boolean;
+      status: "verified_public" | "not_found" | "invalid_format" | "rate_limited" | "network_unavailable";
+      profile_url: string | null;
+      display_name?: string | null;
+      message: string;
+    }>(`/integrations/youtube/verify-handle?handle=${encodeURIComponent(handle)}`),
   getAnalyticsOverview: (includeDemo?: boolean) => {
     const qs = includeDemo === undefined ? "" : `?include_demo=${includeDemo}`;
     return request<AnalyticsOverview>(`/analytics/overview${qs}`);
