@@ -67,6 +67,7 @@ export interface CreatorProfile {
   current_step: number;
   completed_steps: number[];
   onboarding_completed: boolean;
+  questionnaire_answers?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
@@ -188,6 +189,60 @@ export interface PersonaPayload {
   topics_to_prioritize: string[];
   topics_to_avoid: string[];
   analytics_observations: string[];
+  audience_pain_points?: string[];
+  production_preferences?: string;
+  field_sources?: Record<string, string>;
+  needs_confirmation?: string[];
+}
+
+export interface TypedCreatorDetails {
+  full_name: string;
+  instagram_handle: string;
+  primary_niche: string;
+  sub_niche: string;
+  target_audience: string;
+  country: string;
+  primary_language: string;
+  production_style: string;
+}
+
+export interface InterviewConfigResponse {
+  gemini_live_configured: boolean;
+  model_name: string | null;
+  message: string;
+}
+
+export interface InterviewTurn {
+  id: string;
+  session_id: string;
+  sequence_number: number;
+  role: "user" | "assistant" | "system";
+  content: string;
+  modality: "audio" | "text";
+  created_at: string;
+}
+
+export interface InterviewSessionDetail {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  status: string;
+  model_name: string | null;
+  typed_details: TypedCreatorDetails;
+  structured_summary: Record<string, unknown>;
+  persona_version_id: string | null;
+  started_at: string;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  turns: InterviewTurn[];
+  gemini_live_configured: boolean;
+  gemini_live_model: string | null;
+}
+
+export interface InterviewCompleteResponse {
+  session: InterviewSessionDetail;
+  persona: ActivePersonaResponse | null;
 }
 
 export interface PersonaVersion {

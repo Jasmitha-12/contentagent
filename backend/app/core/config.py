@@ -1,8 +1,11 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+_INSECURE_SECRET_MARKERS = ("change_me", "dev-only", "dev-local", "changeme", "secret")
 
 
 class Settings(BaseSettings):
@@ -31,6 +34,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 14
     token_encryption_key: str = ""
+    firebase_project_id: str = ""
 
     # Database
     database_url: str = (
@@ -48,6 +52,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     openai_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
+    gemini_live_model: str = ""
 
     # Social Integrations (Meta OAuth disabled by default in Phase 1)
     feature_meta_oauth_enabled: bool = False
@@ -62,6 +67,29 @@ class Settings(BaseSettings):
 
     # Demo mode
     enable_demo_mode: bool = True
+
+    # Auth rate limiting (in-memory sliding window per client IP + route)
+    auth_rate_limit_max_requests: int = 20
+    auth_rate_limit_window_seconds: int = 60
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if self.app_env in ("staging", "production"):
+            lowered = self.secret_key.strip().lower()
+            if len(self.secret_key.strip()) < 32 or any(m in lowered for m in _INSECURE_SECRET_MARKERS):
+                raise ValueError(
+                    "SECRET_KEY must be a strong, non-default secret of at least 32 characters in staging/production."
+                )
+            if self.database_url.strip().lower().startswith("sqlite"):
+                raise ValueError(
+                    "SQLite DATABASE_URL is not permitted in staging/production; configure PostgreSQL."
+                )
+            origins = self.cors_origin_list
+            if not origins or "*" in origins:
+                raise ValueError(
+                    "CORS_ORIGINS must specify explicit allowed origins (not '*') in staging/production."
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

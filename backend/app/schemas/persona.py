@@ -23,6 +23,11 @@ class PersonaPayload(BaseModel):
     topics_to_prioritize: list[str] = Field(default_factory=list)
     topics_to_avoid: list[str] = Field(default_factory=list)
     analytics_observations: list[str] = Field(default_factory=list)
+    # Milestone 2 additions (optional defaults preserve backward compatibility)
+    audience_pain_points: list[str] = Field(default_factory=list)
+    production_preferences: str = ""
+    field_sources: dict[str, str] = Field(default_factory=dict)
+    needs_confirmation: list[str] = Field(default_factory=list)
 
 
 class PersonaGenerateRequest(BaseModel):

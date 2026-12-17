@@ -6,10 +6,15 @@ import type {
   CSVCommitResponse,
   CSVPreviewResponse,
   IntegrationStatus,
+  InterviewCompleteResponse,
+  InterviewConfigResponse,
+  InterviewSessionDetail,
+  InterviewTurn,
   MeResponse,
   PersonaPayload,
   PersonaVersion,
   TokenResponse,
+  TypedCreatorDetails,
   Workspace,
 } from "@/types/api";
 
@@ -22,6 +27,11 @@ const REFRESH_TOKEN_KEY = "cios_refresh_token";
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function getStoredRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
 }
 
 export function setStoredTokens(access: string, refresh: string): void {
@@ -44,10 +54,47 @@ export class ApiError extends Error {
   }
 }
 
+let inFlightRefresh: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (inFlightRefresh) {
+    return inFlightRefresh;
+  }
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    return null;
+  }
+
+  inFlightRefresh = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) {
+        clearStoredTokens();
+        return null;
+      }
+      const data = (await res.json()) as TokenResponse;
+      setStoredTokens(data.access_token, data.refresh_token);
+      return data.access_token;
+    } catch {
+      clearStoredTokens();
+      return null;
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+
+  return inFlightRefresh;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  requireAuth = true
+  requireAuth = true,
+  hasRetried = false
 ): Promise<T> {
   const headers = new Headers(options.headers || {});
   if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -64,6 +111,18 @@ async function request<T>(
     ...options,
     headers,
   });
+
+  if (
+    res.status === 401 &&
+    requireAuth &&
+    !hasRetried &&
+    !path.startsWith("/auth/")
+  ) {
+    const freshToken = await refreshAccessToken();
+    if (freshToken) {
+      return request<T>(path, options, requireAuth, true);
+    }
+  }
 
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -110,7 +169,29 @@ export const api = {
       false
     ),
 
+  firebaseLogin: (body: {
+    id_token: string;
+    full_name?: string;
+    workspace_name?: string;
+    country?: string;
+    preferred_language?: string;
+  }) =>
+    request<TokenResponse>(
+      "/auth/firebase",
+      { method: "POST", body: JSON.stringify(body) },
+      false
+    ),
+
   me: () => request<MeResponse>("/me"),
+
+  logout: (refreshToken?: string | null) =>
+    request<{ status: string; user_id: string; revoked_count?: number }>(
+      "/auth/logout",
+      {
+        method: "POST",
+        body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+      }
+    ),
 
   updateWorkspace: (body: {
     name?: string;
@@ -132,6 +213,15 @@ export const api = {
 
   // Integrations & Analytics
   getIntegrations: () => request<IntegrationStatus[]>("/integrations"),
+  verifyInstagramHandle: (handle: string) =>
+    request<{
+      handle: string;
+      valid_format: boolean;
+      verified: boolean;
+      status: "verified_public" | "not_found" | "invalid_format" | "rate_limited" | "network_unavailable";
+      profile_url: string | null;
+      message: string;
+    }>(`/integrations/instagram/verify-handle?handle=${encodeURIComponent(handle)}`),
   getAnalyticsOverview: (includeDemo?: boolean) => {
     const qs = includeDemo === undefined ? "" : `?include_demo=${includeDemo}`;
     return request<AnalyticsOverview>(`/analytics/overview${qs}`);
@@ -189,4 +279,46 @@ export const api = {
     request<ActivePersonaResponse>(`/persona/versions/${versionId}/activate`, {
       method: "POST",
     }),
+
+  // Voice Interviews (Milestone 2 — Gemini Live)
+  getInterviewConfig: () => request<InterviewConfigResponse>("/interviews/config"),
+
+  createInterview: (typed_details?: TypedCreatorDetails) =>
+    request<InterviewSessionDetail>("/interviews", {
+      method: "POST",
+      body: JSON.stringify(typed_details ? { typed_details } : {}),
+    }),
+
+  getInterview: (sessionId: string) =>
+    request<InterviewSessionDetail>(`/interviews/${sessionId}`),
+
+  updateInterviewDetails: (sessionId: string, typed_details: TypedCreatorDetails) =>
+    request<InterviewSessionDetail>(`/interviews/${sessionId}/details`, {
+      method: "PATCH",
+      body: JSON.stringify({ typed_details }),
+    }),
+
+  addInterviewTurn: (
+    sessionId: string,
+    payload: { role: "user" | "assistant"; content: string; modality?: "audio" | "text" }
+  ) =>
+    request<InterviewTurn>(`/interviews/${sessionId}/turns`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  completeInterview: (
+    sessionId: string,
+    payload: { typed_details?: TypedCreatorDetails; generate_persona?: boolean; notes?: string }
+  ) =>
+    request<InterviewCompleteResponse>(`/interviews/${sessionId}/complete`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  interviewWebSocketUrl: (sessionId: string) => {
+    const token = getStoredToken() || "";
+    const wsBase = API_BASE.replace(/^http/i, "ws");
+    return `${wsBase}/interviews/${sessionId}/live?token=${encodeURIComponent(token)}`;
+  },
 };

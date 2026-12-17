@@ -78,6 +78,7 @@ class CreatorProfile(Base):
     current_step: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     completed_steps: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    questionnaire_answers: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False

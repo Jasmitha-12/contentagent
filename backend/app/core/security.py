@@ -1,3 +1,5 @@
+import hashlib
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -24,6 +26,7 @@ def create_token(
     workspace_id: str,
     token_type: str,
     expires_delta: timedelta,
+    jti: str | None = None,
 ) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
@@ -31,6 +34,7 @@ def create_token(
         "sub": subject,
         "wid": workspace_id,
         "type": token_type,
+        "jti": jti or str(uuid.uuid4()),
         "iat": int(now.timestamp()),
         "exp": int((now + expires_delta).timestamp()),
     }
@@ -47,14 +51,20 @@ def create_access_token(user_id: UUID, workspace_id: UUID) -> str:
     )
 
 
-def create_refresh_token(user_id: UUID, workspace_id: UUID) -> str:
+def create_refresh_token(user_id: UUID, workspace_id: UUID, jti: UUID | None = None) -> str:
     settings = get_settings()
     return create_token(
         subject=str(user_id),
         workspace_id=str(workspace_id),
         token_type="refresh",
         expires_delta=timedelta(days=settings.refresh_token_expire_days),
+        jti=str(jti or uuid.uuid4()),
     )
+
+
+def hash_token(raw_token: str) -> str:
+    """Return a SHA-256 hex digest for storing refresh tokens without plaintext persistence."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
 def decode_token(token: str) -> dict[str, Any]:

@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 
 const NAV_ITEMS = [
   { href: "/app", label: "Overview", icon: LayoutDashboard },
+  { href: "/app/interview", label: "Onboarding Cards", icon: Compass },
   { href: "/app/onboarding", label: "Creator Profile", icon: Compass },
   { href: "/app/analytics", label: "Instagram Analytics", icon: BarChart3 },
   { href: "/app/persona", label: "Creator Persona", icon: UserCheck },

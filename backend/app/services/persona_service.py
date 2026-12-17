@@ -14,9 +14,11 @@ from app.services.llm.provider import LLMProvider, get_llm_provider
 logger = logging.getLogger(__name__)
 
 PERSONA_SYSTEM_PROMPT = """You are the Creator Intelligence Persona Architect for Creator Intelligence & Revenue OS.
-Generate a structured JSON creator persona grounded strictly in the provided onboarding answers and measured analytics summary.
+Generate a structured JSON creator persona grounded strictly in the provided onboarding answers, voice interview transcript (when present), typed creator details, and measured analytics summary.
 CRITICAL RULES:
-- Never fabricate follower counts, view counts, engagement rates, or audience demographics not present in the input.
+- Never fabricate follower counts, view counts, engagement rates, audience demographics, or facts not present in the input.
+- If a detail is uncertain or inferred from limited context, list it in `needs_confirmation` for the creator to verify.
+- Record provenance in `field_sources` (e.g. `typed_details`, `voice_transcript`, `onboarding_profile`, or `inferred_confirm`).
 - If analytics are unavailable, state that explicitly in analytics_observations rather than inventing numbers.
 - Return ONLY valid JSON matching the exact keys requested."""
 
@@ -24,16 +26,42 @@ CRITICAL RULES:
 def _build_deterministic_persona(
     profile: CreatorProfile,
     analytics: AnalyticsOverviewResponse,
+    interview_transcript: list[dict[str, str]] | None = None,
+    typed_details: dict[str, str] | None = None,
 ) -> PersonaPayload:
     """Transparent deterministic fallback when no external LLM key is configured."""
-    name = profile.creator_name or "Creator"
-    niche = profile.primary_niche or "Digital Content"
-    sub_niche = profile.sub_niche or "General"
-    language = profile.preferred_language or "English"
-    audience_geo = profile.target_geography or profile.country or "Global"
+    td = typed_details or {}
+    name = (td.get("full_name") or profile.creator_name or "Creator").strip()
+    niche = (td.get("primary_niche") or profile.primary_niche or "Digital Content").strip()
+    sub_niche = (td.get("sub_niche") or profile.sub_niche or "General").strip()
+    language = (td.get("primary_language") or profile.preferred_language or "English").strip()
+    audience_geo = (td.get("country") or profile.target_geography or profile.country or "Global").strip()
     audience_age = profile.target_age_group or "18-34"
+    target_aud_typed = (td.get("target_audience") or "").strip()
+    production_style = (td.get("production_style") or profile.production_constraints or "").strip()
     tone = profile.tone or "conversational"
     storytelling = profile.storytelling_style or "clear, practical explanations"
+
+    user_turns = [t["content"].strip() for t in (interview_transcript or []) if t.get("role") == "user" and t.get("content", "").strip()]
+    has_transcript = len(user_turns) > 0
+
+    field_sources: dict[str, str] = {
+        "creator_identity": "typed_details" if td.get("full_name") else "onboarding_profile",
+        "primary_niche": "typed_details" if td.get("primary_niche") else "onboarding_profile",
+        "sub_niche": "typed_details" if td.get("sub_niche") else "onboarding_profile",
+        "target_audience": "typed_details" if target_aud_typed else "onboarding_profile",
+        "production_preferences": "typed_details" if td.get("production_style") else "onboarding_profile",
+    }
+    if has_transcript:
+        field_sources["voice_interview"] = f"voice_transcript ({len(user_turns)} creator turns)"
+
+    needs_confirmation: list[str] = []
+    if not profile.audience_problems:
+        needs_confirmation.append("Audience pain points were not explicitly listed; please review and add key audience struggles.")
+    if not production_style:
+        needs_confirmation.append("Production preferences not specified; confirm your filming/editing setup.")
+    if not profile.topics_to_avoid:
+        needs_confirmation.append("Boundaries / topics to avoid are empty; confirm if there are topics you want excluded.")
 
     pillars = profile.content_pillars or profile.categories or [niche]
     formats = profile.content_formats or ["short_form_videos", "educational"]
@@ -103,11 +131,15 @@ def _build_deterministic_persona(
         sub_niche=sub_niche,
         content_positioning=(
             f"Delivers {tone} {niche} content ({sub_niche}) using {storytelling} "
-            f"tailored for {audience_age} audiences in {audience_geo}."
+            f"tailored for {target_aud_typed or audience_age} audiences in {audience_geo}."
         ),
         target_audience=(
-            f"{audience_age} audience in {audience_geo} ({profile.audience_language or language}), "
-            f"knowledge level: {profile.audience_knowledge_level.replace('_', ' ')}."
+            target_aud_typed
+            if target_aud_typed
+            else (
+                f"{audience_age} audience in {audience_geo} ({profile.audience_language or language}), "
+                f"knowledge level: {profile.audience_knowledge_level.replace('_', ' ')}."
+            )
         ),
         language_and_communication_style=(
             f"Primary language: {language}. Tone: {tone}. Storytelling style: {storytelling}. "
@@ -122,11 +154,23 @@ def _build_deterministic_persona(
         topics_to_prioritize=topics_cover,
         topics_to_avoid=topics_avoid,
         analytics_observations=observations,
+        audience_pain_points=profile.audience_problems or [],
+        production_preferences=production_style or "Not specified yet — confirm filming and editing preferences.",
+        field_sources=field_sources,
+        needs_confirmation=needs_confirmation,
     )
 
 
-def _build_llm_prompt(profile: CreatorProfile, analytics: AnalyticsOverviewResponse) -> str:
+def _build_llm_prompt(
+    profile: CreatorProfile,
+    analytics: AnalyticsOverviewResponse,
+    interview_transcript: list[dict[str, str]] | None = None,
+    typed_details: dict[str, str] | None = None,
+) -> str:
     context = {
+        "typed_details": typed_details or {},
+        "questionnaire_answers": profile.questionnaire_answers or {},
+        "voice_interview_transcript": interview_transcript or [],
         "onboarding": {
             "creator_name": profile.creator_name,
             "instagram_handle": profile.instagram_handle,
@@ -176,6 +220,8 @@ async def generate_and_persist_persona(
     include_demo_analytics: bool = False,
     notes: str | None = None,
     llm_provider: LLMProvider | None = None,
+    interview_transcript: list[dict[str, str]] | None = None,
+    typed_details: dict[str, str] | None = None,
 ) -> tuple[CreatorPersona, PersonaVersion]:
     analytics = await build_analytics_overview(db, workspace_id, include_demo=include_demo_analytics)
     provider = llm_provider if llm_provider is not None else get_llm_provider()
@@ -188,19 +234,34 @@ async def generate_and_persist_persona(
         try:
             raw_json = await provider.generate_json(
                 PERSONA_SYSTEM_PROMPT,
-                _build_llm_prompt(profile, analytics),
+                _build_llm_prompt(
+                    profile,
+                    analytics,
+                    interview_transcript=interview_transcript,
+                    typed_details=typed_details,
+                ),
             )
             payload = PersonaPayload.model_validate(raw_json)
             source = provider.provider_name
             model_name = provider.model_name
         except Exception as exc:
             logger.warning("LLM persona generation failed; using deterministic fallback: %s", exc)
-            payload = _build_deterministic_persona(profile, analytics)
+            payload = _build_deterministic_persona(
+                profile,
+                analytics,
+                interview_transcript=interview_transcript,
+                typed_details=typed_details,
+            )
             fallback_note = (
                 f"{notes + ' | ' if notes else ''}External LLM unavailable; generated via deterministic fallback."
             )
     else:
-        payload = _build_deterministic_persona(profile, analytics)
+        payload = _build_deterministic_persona(
+            profile,
+            analytics,
+            interview_transcript=interview_transcript,
+            typed_details=typed_details,
+        )
         fallback_note = (
             f"{notes + ' | ' if notes else ''}No LLM API key configured; generated via transparent deterministic fallback."
         )

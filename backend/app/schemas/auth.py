@@ -23,6 +23,18 @@ class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=10)
 
 
+class LogoutRequest(BaseModel):
+    refresh_token: str | None = Field(default=None, min_length=10)
+
+
+class FirebaseAuthRequest(BaseModel):
+    id_token: str = Field(min_length=20)
+    full_name: str | None = Field(default=None, max_length=200)
+    workspace_name: str | None = Field(default=None, max_length=200)
+    country: str = Field(default="India", max_length=80)
+    preferred_language: str = Field(default="English", max_length=64)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

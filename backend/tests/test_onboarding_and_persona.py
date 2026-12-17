@@ -130,3 +130,69 @@ async def test_persona_generation_with_mocked_gemini_provider(
     assert version.source == "gemini"
     assert version.model_name == "gemini-2.5-flash-mock"
     assert version.persona_data["primary_niche"] == "Technology & AI"
+
+
+@pytest.mark.asyncio
+async def test_flashcard_questionnaire_persistence_isolation_and_persona_generation(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import persona_service
+
+    captured_prompt: dict[str, str] = {}
+
+    class _CapturingGeminiProvider(MockGeminiProvider):
+        async def generate_json(self, system_prompt: str, user_prompt: str) -> dict:
+            captured_prompt["user_prompt"] = user_prompt
+            return await super().generate_json(system_prompt, user_prompt)
+
+    monkeypatch.setattr(persona_service, "get_llm_provider", lambda: _CapturingGeminiProvider())
+
+    user_a = await register_user(client, "flash_a@example.com", "Kavya")
+    user_b = await register_user(client, "flash_b@example.com", "Other")
+    h_a = auth_headers(user_a["access_token"])
+    h_b = auth_headers(user_b["access_token"])
+
+    # Save partial flashcard progress (Q1..Q18, resume index 18)
+    save_resp = await client.put(
+        "/api/v1/onboarding",
+        headers=h_a,
+        json={
+            "creator_name": "Kavya Menon",
+            "instagram_handle": "@kavyabuilds",
+            "primary_niche": "Technology & AI",
+            "production_constraints": "Voiceovers with B-roll · 30–60 seconds",
+            "tone": "Educational",
+            "questionnaire_answers": {
+                "full_name": "Kavya Menon",
+                "motivation": "Wanted to demystify AI for students",
+                "production_style": "Voiceovers with B-roll",
+                "six_month_goal": "Launch a weekly AI series",
+                "_currentIndex": 18,
+            },
+        },
+    )
+    assert save_resp.status_code == 200, save_resp.text
+    assert save_resp.json()["questionnaire_answers"]["_currentIndex"] == 18
+
+    # Refresh / restore returns exact saved answers and resume index
+    restored = await client.get("/api/v1/onboarding", headers=h_a)
+    assert restored.status_code == 200
+    qa = restored.json()["questionnaire_answers"]
+    assert qa["motivation"] == "Wanted to demystify AI for students"
+    assert qa["_currentIndex"] == 18
+
+    # Strict workspace isolation: User B does not see User A's answers
+    other_profile = await client.get("/api/v1/onboarding", headers=h_b)
+    assert other_profile.status_code == 200
+    assert other_profile.json()["questionnaire_answers"] == {}
+
+    # Generate persona -> questionnaire_answers included in Gemini prompt
+    gen = await client.post(
+        "/api/v1/persona/generate",
+        headers=h_a,
+        json={"notes": "Generated from 23-question flashcard onboarding"},
+    )
+    assert gen.status_code == 201, gen.text
+    assert gen.json()["active_version"]["source"] == "gemini"
+    assert "Launch a weekly AI series" in captured_prompt["user_prompt"]

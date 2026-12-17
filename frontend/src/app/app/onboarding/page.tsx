@@ -6,7 +6,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   Edit3,
+  ExternalLink,
+  Loader2,
   LogOut,
   Mic,
   Plus,
@@ -118,6 +121,16 @@ export default function EditorialOnboardingPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
 
+  // Instagram handle verification state (compulsory in Step 1)
+  const [verifyingHandle, setVerifyingHandle] = useState(false);
+  const [handleCheck, setHandleCheck] = useState<{
+    handle: string;
+    verified: boolean;
+    status: string;
+    profile_url: string | null;
+    message: string;
+  } | null>(null);
+
   const [customNicheOpen, setCustomNicheOpen] = useState(false);
   const [customNicheText, setCustomNicheText] = useState("");
   const [customObjective, setCustomObjective] = useState("");
@@ -187,6 +200,28 @@ export default function EditorialOnboardingPage() {
     setCustomObjective("");
   };
 
+  const handleVerifyInstagram = async () => {
+    if (!profile) return;
+    const cleaned = profile.instagram_handle.trim().replace(/^@/, "");
+    if (!cleaned) {
+      setError("Please enter your Instagram handle before verifying.");
+      return;
+    }
+    setVerifyingHandle(true);
+    setError(null);
+    try {
+      const res = await api.verifyInstagramHandle(cleaned);
+      setHandleCheck(res);
+      if (res.status === "not_found" || res.status === "invalid_format") {
+        setError(res.message);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to verify Instagram handle.");
+    } finally {
+      setVerifyingHandle(false);
+    }
+  };
+
   const validateCurrentStep = (): string | null => {
     if (!profile) return "Profile not loaded.";
     if (step === 1) {
@@ -194,8 +229,18 @@ export default function EditorialOnboardingPage() {
         return "Please enter your creator name so we can personalize your profile.";
       }
       const handle = profile.instagram_handle.trim().replace(/^@/, "");
-      if (handle && !HANDLE_REGEX.test(handle)) {
+      if (!handle) {
+        return "Instagram handle is required. Please enter and verify your handle.";
+      }
+      if (!HANDLE_REGEX.test(handle) || handle.startsWith(".") || handle.endsWith(".") || handle.includes("..")) {
         return "Instagram handle can only contain letters, numbers, periods, and underscores (max 30 characters).";
+      }
+      const checkedForCurrent = handleCheck && handleCheck.handle.toLowerCase() === handle.toLowerCase();
+      if (!checkedForCurrent) {
+        return "Please click 'Verify Handle' to verify your Instagram handle before continuing.";
+      }
+      if (handleCheck.status === "not_found" || handleCheck.status === "invalid_format") {
+        return handleCheck.message;
       }
     }
     if (step === 2) {
@@ -454,29 +499,72 @@ export default function EditorialOnboardingPage() {
 
                 <div>
                   <label htmlFor="ob-handle" className="block text-xs font-bold text-ink">
-                    Instagram Handle <span className="font-normal text-ink-muted">(optional)</span>
+                    Instagram Handle <span className="text-crimson">*</span>
                   </label>
-                  <div className="relative mt-1.5">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-muted">
-                      @
-                    </span>
-                    <input
-                      id="ob-handle"
-                      value={profile.instagram_handle}
-                      onChange={(e) =>
-                        setProfile({
-                          ...profile,
-                          instagram_handle: e.target.value.replace(/^@/, ""),
-                        })
-                      }
-                      placeholder="yourhandle"
-                      className="studio-input w-full py-2.5 pl-8 pr-3.5 text-sm"
-                    />
+                  <div className="mt-1.5 flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-muted">
+                        @
+                      </span>
+                      <input
+                        id="ob-handle"
+                        required
+                        value={profile.instagram_handle}
+                        onChange={(e) => {
+                          setProfile({
+                            ...profile,
+                            instagram_handle: e.target.value.replace(/^@/, ""),
+                          });
+                          setHandleCheck(null);
+                        }}
+                        placeholder="yourhandle"
+                        className="studio-input w-full py-2.5 pl-8 pr-3.5 text-sm"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={verifyingHandle || !profile.instagram_handle.trim()}
+                      onClick={() => void handleVerifyInstagram()}
+                      className="pill-btn shrink-0 bg-denim px-3.5 py-2 text-xs font-bold text-white hover:bg-denim-dark disabled:opacity-50"
+                    >
+                      {verifyingHandle ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Verify Handle"
+                      )}
+                    </button>
                   </div>
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-eucalyptus-dark">
-                    <ShieldCheck className="h-3 w-3" />
-                    Self-reported handle (not OAuth-verified).
-                  </p>
+
+                  {handleCheck ? (
+                    <div
+                      className={`mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold ${
+                        handleCheck.verified
+                          ? "text-eucalyptus-dark"
+                          : handleCheck.status === "not_found" || handleCheck.status === "invalid_format"
+                            ? "text-crimson"
+                            : "text-terracotta"
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>{handleCheck.message}</span>
+                      {handleCheck.profile_url && (
+                        <a
+                          href={handleCheck.profile_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 underline"
+                        >
+                          Open profile
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-ink-muted">
+                      <ShieldCheck className="h-3 w-3 text-denim" />
+                      Required — click &ldquo;Verify Handle&rdquo; to check your Instagram profile.
+                    </p>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2">

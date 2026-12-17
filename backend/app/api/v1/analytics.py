@@ -1,7 +1,9 @@
 import json
+import re
 from datetime import UTC, datetime
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import delete, select
@@ -79,6 +81,105 @@ async def list_integrations(
             last_synced_at=ig_account.last_synced_at if ig_account else None,
         )
     ]
+
+
+@router.get("/integrations/instagram/verify-handle")
+async def verify_instagram_handle(
+    handle: str = Query(..., min_length=1, max_length=64),
+    ctx: TenantContext = Depends(get_tenant_context),
+) -> dict[str, object]:
+    """Validate Instagram handle format and check public profile reachability."""
+    _ = ctx
+    cleaned = handle.strip().lstrip("@")
+    if (
+        not re.match(r"^[A-Za-z0-9._]{1,30}$", cleaned)
+        or cleaned.startswith(".")
+        or cleaned.endswith(".")
+        or ".." in cleaned
+    ):
+        return {
+            "handle": cleaned,
+            "valid_format": False,
+            "verified": False,
+            "status": "invalid_format",
+            "profile_url": None,
+            "message": (
+                "Invalid Instagram handle. Use 1–30 letters, numbers, periods, or underscores "
+                "(cannot start/end with a period or contain consecutive periods)."
+            ),
+        }
+
+    profile_url = f"https://www.instagram.com/{cleaned}/"
+    try:
+        async with httpx.AsyncClient(
+            timeout=6.0,
+            follow_redirects=True,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+        ) as http_client:
+            resp = await http_client.get(profile_url)
+
+        if resp.status_code == 404:
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "not_found",
+                "profile_url": profile_url,
+                "message": f"@{cleaned} was not found on Instagram. Check the spelling and try again.",
+            }
+
+        body_lower = resp.text[:4000].lower()
+        if resp.status_code == 200 and (
+            "page isn't available" in body_lower or "sorry, this page isn&#039;t available" in body_lower
+        ):
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": False,
+                "status": "not_found",
+                "profile_url": profile_url,
+                "message": f"@{cleaned} does not appear to exist on Instagram.",
+            }
+
+        if resp.status_code == 200:
+            return {
+                "handle": cleaned,
+                "valid_format": True,
+                "verified": True,
+                "status": "verified_public",
+                "profile_url": profile_url,
+                "message": f"Verified public Instagram profile for @{cleaned}.",
+            }
+
+        return {
+            "handle": cleaned,
+            "valid_format": True,
+            "verified": False,
+            "status": "rate_limited",
+            "profile_url": profile_url,
+            "message": (
+                f"Handle format for @{cleaned} is valid, but Instagram rate-limited automated "
+                f"lookup (HTTP {resp.status_code}). Open the link to confirm your handle."
+            ),
+        }
+    except Exception:
+        return {
+            "handle": cleaned,
+            "valid_format": True,
+            "verified": False,
+            "status": "network_unavailable",
+            "profile_url": profile_url,
+            "message": (
+                f"Handle format for @{cleaned} is valid, but Instagram could not be reached "
+                "right now. Open the profile link to confirm."
+            ),
+        }
 
 
 @router.get("/integrations/instagram/connect")

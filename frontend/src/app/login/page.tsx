@@ -5,18 +5,27 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginWithGoogle, firebaseEnabled } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const routeAfterAuth = async () => {
+    try {
+      const profile = await api.getOnboarding();
+      router.push(profile.onboarding_completed ? "/app" : "/app/onboarding");
+    } catch {
+      router.push("/app/onboarding");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,14 +34,23 @@ export default function LoginPage() {
     try {
       await login(email, password);
       setSuccess(true);
-      try {
-        const profile = await api.getOnboarding();
-        router.push(profile.onboarding_completed ? "/app" : "/app/onboarding");
-      } catch {
-        router.push("/app/onboarding");
-      }
+      await routeAfterAuth();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to sign in.");
+      setError(err instanceof Error ? err.message : "Unable to sign in.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await loginWithGoogle();
+      setSuccess(true);
+      await routeAfterAuth();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
     } finally {
       setSubmitting(false);
     }
@@ -41,7 +59,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in to return to your Creatored studio or resume onboarding."
+      subtitle="Sign in with Firebase to enter your Creatored studio or resume onboarding."
       footer={
         <>
           New to Creatored?{" "}
@@ -65,6 +83,43 @@ export default function LoginPage() {
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           Signed in. Opening your studio...
         </div>
+      )}
+
+      {firebaseEnabled && (
+        <>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleGoogle()}
+            className="pill-btn flex w-full items-center justify-center gap-2.5 bg-paper-card py-2.5 text-sm font-bold text-ink hover:bg-ochre/40 disabled:opacity-60"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.77H1.39v3.1A12 12 0 0 0 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.39 14.32a7.2 7.2 0 0 1 0-4.64v-3.1H1.39a12 12 0 0 0 0 10.84l4-3.1Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.96 11.96 0 0 0 12 0 12 12 0 0 0 1.39 6.58l4 3.1A7.15 7.15 0 0 1 12 4.75Z"
+              />
+            </svg>
+            Continue with Google
+          </button>
+
+          <div className="my-5 flex items-center gap-3 text-xs font-medium text-ink-muted">
+            <span className="h-px flex-1 bg-line" />
+            <span>or sign in with email</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+        </>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">

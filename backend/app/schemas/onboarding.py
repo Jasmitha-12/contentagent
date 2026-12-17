@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -67,6 +68,7 @@ class OnboardingUpdateRequest(BaseModel):
     current_step: int | None = Field(default=None, ge=1, le=7)
     completed_steps: list[int] | None = None
     onboarding_completed: bool | None = None
+    questionnaire_answers: dict[str, Any] | None = None
 
 
 class CreatorProfileOut(BaseModel):
@@ -108,5 +110,6 @@ class CreatorProfileOut(BaseModel):
     current_step: int
     completed_steps: list[int]
     onboarding_completed: bool
+    questionnaire_answers: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime

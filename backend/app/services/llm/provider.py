@@ -42,7 +42,7 @@ class GeminiLLMProvider(LLMProvider):
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
                 url,
-                params={"key": self._api_key},
+                headers={"x-goog-api-key": self._api_key},
                 json=payload,
             )
             response.raise_for_status()

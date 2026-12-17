@@ -16,18 +16,156 @@ import {
   AnimatedStarburst,
   AnimatedVintageMic,
   AnimatedVlogger,
+  AnimatedWriter,
 } from "@/components/studio/LivingCreatorElements";
 
 function clamp01(val: number): number {
   return Math.max(0, Math.min(1, val));
 }
 
+const LEFT_LETTERS = ["C", "R", "E", "A", "T"];
+const RIGHT_LETTERS = ["R", "E", "D"];
+
 /**
- * Scroll-driven Theater Curtain + Zoom-Through-the-"O" Portal Hero:
- * - At scroll 0: Crisp warm-white screen with giant CREATORED lettering.
- *   The "O" is a vibrant animated window peeking into the colorful creator world.
- * - On scroll: Zooms smoothly into the "O" while the white curtain lifts upward
- *   with a bubbling liquid wave bottom edge, revealing the bustling animated studio.
+ * Reusable dense zero-gap wall-to-wall field of living animated creator characters
+ * and props surrounding the center wordmark/CTA.
+ */
+function DenseLivingStudioField({
+  slideOffset = 0,
+  opacity = 1,
+  scale = 1,
+}: {
+  slideOffset?: number;
+  opacity?: number;
+  scale?: number;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{ opacity }}
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      {/* TOP ROW — packed edge to edge */}
+      <div
+        style={{
+          transform: `translate3d(${-slideOffset}px, ${-slideOffset * 0.6}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -left-2 top-12 flex items-start gap-1 sm:left-3 sm:top-14"
+      >
+        <AnimatedPodcaster className="h-28 w-36 sm:h-36 sm:w-44 lg:h-40 lg:w-48" />
+        <AnimatedReactionBadge kind="heart" className="-ml-5 mt-2 h-9 w-9 sm:h-11 sm:w-11" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(0, ${-slideOffset * 0.8}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute left-[24%] top-8 hidden items-center gap-2 md:flex"
+      >
+        <AnimatedStarburst color="#A45931" className="h-11 w-11" />
+        <AnimatedCamera className="h-20 w-24 lg:h-24 lg:w-28" />
+        <AnimatedReactionBadge kind="play" className="h-9 w-9" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(0, ${-slideOffset * 0.8}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute right-[24%] top-7 hidden items-center gap-2 md:flex"
+      >
+        <AnimatedClapperboard className="h-16 w-20 lg:h-20 lg:w-24" />
+        <AnimatedStarburst color="#7AA392" className="h-10 w-10" />
+        <AnimatedHeadphones className="h-20 w-24 lg:h-24 lg:w-28" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(${slideOffset}px, ${-slideOffset * 0.6}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -right-2 top-12 flex items-start gap-1 sm:right-3 sm:top-14"
+      >
+        <AnimatedReactionBadge kind="mic" className="-mr-4 mt-3 h-9 w-9 sm:h-11 sm:w-11" />
+        <AnimatedPhotographer className="h-28 w-28 sm:h-36 sm:w-36 lg:h-40 lg:w-40" />
+      </div>
+
+      {/* MIDDLE LEFT & RIGHT — flanking CREATORED with zero side gap */}
+      <div
+        style={{
+          transform: `translate3d(${-slideOffset * 1.15}px, 0, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -left-3 top-[46%] flex -translate-y-1/2 flex-col items-center gap-1 sm:left-2"
+      >
+        <AnimatedVlogger className="h-28 w-32 sm:h-36 sm:w-40" />
+        <div className="flex items-center gap-1">
+          <AnimatedReactionBadge kind="like" className="h-8 w-8 sm:h-10 sm:w-10" />
+          <AnimatedStarburst color="#EBC782" className="h-8 w-8" />
+        </div>
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(${slideOffset * 1.15}px, 0, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -right-3 top-[46%] flex -translate-y-1/2 flex-col items-center gap-1 sm:right-2"
+      >
+        <AnimatedWriter className="h-28 w-36 sm:h-36 sm:w-44" />
+        <div className="flex items-center gap-1">
+          <AnimatedStarburst color="#DC9AA0" className="h-8 w-8" />
+          <AnimatedReactionBadge kind="heart" className="h-8 w-8 sm:h-10 sm:w-10" />
+        </div>
+      </div>
+
+      {/* BOTTOM ROW — packed edge to edge */}
+      <div
+        style={{
+          transform: `translate3d(${-slideOffset}px, ${slideOffset * 0.7}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -bottom-2 -left-2 flex items-end gap-1 sm:bottom-1 sm:left-3"
+      >
+        <AnimatedBeanbagCreator className="h-28 w-32 sm:h-36 sm:w-40 lg:h-44 lg:w-48" />
+        <AnimatedCamera className="-ml-4 hidden h-20 w-24 md:block" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(0, ${slideOffset * 0.8}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute bottom-2 left-[27%] hidden items-end gap-2 lg:flex"
+      >
+        <AnimatedVintageMic className="h-24 w-36 xl:h-28 xl:w-44" />
+        <AnimatedReactionBadge kind="play" className="mb-3 h-9 w-9" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(0, ${slideOffset * 0.8}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute bottom-2 right-[26%] hidden items-end gap-2 lg:flex"
+      >
+        <AnimatedStarburst color="#A45931" className="mb-4 h-9 w-9" />
+        <AnimatedOnCallCreator className="h-32 w-32 xl:h-36 xl:w-36" />
+      </div>
+
+      <div
+        style={{
+          transform: `translate3d(${slideOffset}px, ${slideOffset * 0.7}px, 0) scale(${scale})`,
+        }}
+        className="anim-studio-drift absolute -bottom-2 -right-2 flex items-end gap-1 sm:bottom-1 sm:right-3"
+      >
+        <AnimatedHeadphones className="-mr-4 hidden h-20 w-24 md:block" />
+        <AnimatedMusicListener className="h-28 w-32 sm:h-36 sm:w-40 lg:h-44 lg:w-48" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Scroll-driven Kinetic Typography + Theater Curtain + Zoom-Through-the-"O" Portal:
+ * - Scroll 0: Warm-white theater screen densely packed with moving creator elements
+ *   around giant kinetic CREATORED lettering where every letter bounces/tilts in motion,
+ *   and the colorful "O" acts as a live circular portal.
+ * - Scroll down: Zooms INTO the colorful "O" while the bubbling liquid curtain slides up,
+ *   revealing the full bustling oat-paper studio world (scrolling back up zooms out!).
  */
 export function TheaterPortalHero() {
   const runwayRef = useRef<HTMLDivElement | null>(null);
@@ -66,19 +204,18 @@ export function TheaterPortalHero() {
     window.scrollTo({ top: targetY, behavior: "smooth" });
   };
 
-  // Phase curves
-  // 0.00 -> 0.58: Zoom into the colorful "O"
+  // Phase curves (fully reversible on scroll up & down!)
   const zoomT = clamp01(progress / 0.58);
-  const wordmarkScale = 1 + Math.pow(zoomT, 2.1) * 14;
+  const wordmarkScale = 1 + Math.pow(zoomT, 2.05) * 14;
   const wordmarkOpacity = 1 - clamp01((progress - 0.36) / 0.24);
 
-  // 0.34 -> 0.92: White theater curtain rises upward with bubbling liquid bottom edge
-  const curtainT = clamp01((progress - 0.34) / 0.58);
-  const curtainTranslateY = -(curtainT * 122);
+  // Curtain rises like a theater screen with bubbling liquid lip
+  const curtainT = clamp01((progress - 0.32) / 0.58);
+  const curtainTranslateY = -(curtainT * 124);
 
-  // 0.44 -> 0.95: Living creator elements slide & bloom smoothly into place
-  const revealT = clamp01((progress - 0.42) / 0.48);
-  const slideOffset = (1 - revealT) * 42;
+  // Underneath living studio blooms in cleanly
+  const revealT = clamp01((progress - 0.4) / 0.48);
+  const slideOffset = (1 - revealT) * 44;
 
   return (
     <div ref={runwayRef} className="relative h-[230vh] w-full">
@@ -87,111 +224,45 @@ export function TheaterPortalHero() {
             LAYER 1: BUSTLING LIVING CREATOR STUDIO WORLD (Revealed underneath)
             ================================================================ */}
         <div className="relative flex h-full w-full items-center justify-center px-4 py-8 sm:px-8">
-          {/* Top-Left Cluster: Podcaster blabbering + Heart + Starburst */}
+          <DenseLivingStudioField
+            slideOffset={slideOffset}
+            opacity={0.35 + revealT * 0.65}
+            scale={0.9 + revealT * 0.1}
+          />
+
+          {/* Center Focal Hero Content with Kinetic CREATORED */}
           <div
             style={{
-              transform: `translate3d(${-slideOffset}px, ${-slideOffset * 0.6}px, 0) scale(${0.88 + revealT * 0.12})`,
-              opacity: 0.35 + revealT * 0.65,
+              transform: `translateY(${(1 - revealT) * 24}px) scale(${0.94 + revealT * 0.06})`,
+              opacity: Math.max(0.2, revealT),
             }}
-            className="pointer-events-none absolute left-2 top-3 z-10 hidden items-start gap-1 md:flex lg:left-6 lg:top-6"
+            className="studio-card relative z-20 mx-auto max-w-lg px-6 py-7 text-center sm:px-9 sm:py-9"
           >
-            <AnimatedPodcaster className="h-36 w-44 lg:h-44 lg:w-52" />
-            <AnimatedReactionBadge kind="heart" className="-ml-4 mt-4 h-10 w-10" />
-          </div>
-
-          {/* Top-Center Starbursts */}
-          <div
-            style={{ opacity: 0.4 + revealT * 0.6 }}
-            className="pointer-events-none absolute left-1/3 top-4 z-10 hidden gap-4 lg:flex"
-          >
-            <AnimatedStarburst color="#A45931" className="h-10 w-10" />
-            <AnimatedStarburst color="#7AA392" className="mt-4 h-8 w-8" />
-          </div>
-
-          {/* Top-Right Cluster: Photographer capturing + Camera snapping + Play */}
-          <div
-            style={{
-              transform: `translate3d(${slideOffset}px, ${-slideOffset * 0.6}px, 0) scale(${0.88 + revealT * 0.12})`,
-              opacity: 0.35 + revealT * 0.65,
-            }}
-            className="pointer-events-none absolute right-2 top-3 z-10 hidden items-center gap-1 md:flex lg:right-6 lg:top-5"
-          >
-            <AnimatedCamera className="h-24 w-32 lg:h-28 lg:w-36" />
-            <AnimatedPhotographer className="h-36 w-36 lg:h-44 lg:w-44" />
-          </div>
-
-          {/* Mid-Left Cluster: Headphones grooving + Clapperboard snapping */}
-          <div
-            style={{
-              transform: `translate3d(${-slideOffset * 1.1}px, 0, 0)`,
-              opacity: 0.3 + revealT * 0.7,
-            }}
-            className="pointer-events-none absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 flex-col items-center gap-2 xl:flex"
-          >
-            <AnimatedHeadphones className="h-24 w-28" />
-            <AnimatedClapperboard className="h-20 w-24" />
-          </div>
-
-          {/* Mid-Right Cluster: Vlogger filming + Like badge */}
-          <div
-            style={{
-              transform: `translate3d(${slideOffset * 1.1}px, 0, 0)`,
-              opacity: 0.3 + revealT * 0.7,
-            }}
-            className="pointer-events-none absolute right-3 top-1/2 z-10 hidden -translate-y-1/2 flex-col items-center gap-2 xl:flex"
-          >
-            <AnimatedVlogger className="h-36 w-40" />
-            <AnimatedReactionBadge kind="like" className="h-10 w-10" />
-          </div>
-
-          {/* Bottom-Left Cluster: Beanbag Creator + Vintage Mic waveform */}
-          <div
-            style={{
-              transform: `translate3d(${-slideOffset}px, ${slideOffset * 0.7}px, 0)`,
-              opacity: 0.35 + revealT * 0.65,
-            }}
-            className="pointer-events-none absolute bottom-2 left-2 z-10 hidden items-end gap-1 sm:flex lg:bottom-4 lg:left-6"
-          >
-            <AnimatedBeanbagCreator className="h-36 w-40 lg:h-44 lg:w-48" />
-            <AnimatedVintageMic className="-ml-4 h-24 w-36 lg:h-28 lg:w-44" />
-          </div>
-
-          {/* Bottom-Right Cluster: Music Listener on beanbag + On-Call Creator */}
-          <div
-            style={{
-              transform: `translate3d(${slideOffset}px, ${slideOffset * 0.7}px, 0)`,
-              opacity: 0.35 + revealT * 0.65,
-            }}
-            className="pointer-events-none absolute bottom-2 right-2 z-10 hidden items-end gap-1 sm:flex lg:bottom-4 lg:right-6"
-          >
-            <AnimatedMusicListener className="h-36 w-40 lg:h-44 lg:w-48" />
-            <AnimatedOnCallCreator className="-ml-4 hidden h-36 w-36 lg:block" />
-          </div>
-
-          {/* Center Focal Hero Content */}
-          <div
-            style={{
-              transform: `translateY(${(1 - revealT) * 28}px) scale(${0.94 + revealT * 0.06})`,
-              opacity: Math.max(0.15, revealT),
-            }}
-            className="relative z-20 mx-auto max-w-xl text-center"
-          >
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border-2 border-ink bg-paper-card px-4 py-1 text-xs font-bold uppercase tracking-wider text-terracotta shadow-ink">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border-2 border-ink bg-ochre px-4 py-1 text-xs font-bold uppercase tracking-wider text-ink shadow-ink">
               Are you in your posting era?
             </div>
 
             <h1
-              className="sticker-title font-display uppercase leading-[0.95] tracking-wide"
-              style={{ fontSize: "clamp(2.8rem, 6.5vw, 5rem)" }}
+              aria-label="CREATORED"
+              className="flex justify-center font-display uppercase leading-none tracking-tight text-ink"
+              style={{ fontSize: "clamp(2.4rem, 5.2vw, 4.1rem)" }}
             >
-              CREATORED
+              {"CREATORED".split("").map((char, idx) => (
+                <span
+                  key={idx}
+                  style={{ animationDelay: `${idx * 0.1}s` }}
+                  className="anim-kinetic-letter sticker-title"
+                >
+                  {char}
+                </span>
+              ))}
             </h1>
 
-            <p className="mt-3 font-heading text-xl font-extrabold text-ink sm:text-2xl">
+            <p className="mt-3 font-heading text-xl font-extrabold text-terracotta sm:text-2xl">
               We plan. You post.
             </p>
 
-            <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-ink-soft sm:text-base">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
               Your living creator intelligence workspace — versioned Creator
               Persona, honest Instagram analytics, and your Top Three Content
               Topics every day.
@@ -212,18 +283,11 @@ export function TheaterPortalHero() {
                 Sign in
               </Link>
             </div>
-
-            {/* Mobile compact animated crew preview */}
-            <div className="mt-6 flex items-center justify-center gap-2 sm:hidden">
-              <AnimatedPodcaster className="h-24 w-28" />
-              <AnimatedCamera className="h-16 w-20" />
-              <AnimatedHeadphones className="h-16 w-20" />
-            </div>
           </div>
         </div>
 
         {/* ================================================================
-            LAYER 2: WHITE THEATER CURTAIN WITH LIQUID WAVE + ZOOM-THROUGH "O"
+            LAYER 2: WHITE THEATER CURTAIN — PACKED WITH ELEMENTS + KINETIC "CREATORED"
             ================================================================ */}
         {curtainT < 0.99 && (
           <div
@@ -233,118 +297,152 @@ export function TheaterPortalHero() {
             }}
             className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-paper-card"
           >
-            {/* Top subtle bar on white theater screen */}
-            <div className="absolute inset-x-0 top-0 flex items-center justify-between px-6 py-5">
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-terracotta">
+            {/* DENSE ZERO-GAP ANIMATED STUDIO ELEMENTS ALL AROUND CREATORED! */}
+            <DenseLivingStudioField
+              slideOffset={zoomT * 36}
+              opacity={Math.max(0, 1 - zoomT * 1.15)}
+              scale={1 + zoomT * 0.14}
+            />
+
+            {/* Top bar on white theater screen */}
+            <div className="absolute inset-x-0 top-0 z-40 flex items-center justify-between px-6 py-4">
+              <span className="rounded-full border-2 border-ink bg-ochre px-3.5 py-1 text-xs font-bold uppercase tracking-[0.16em] text-ink shadow-ink">
                 Creatored Studio
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleSkipIntro}
-                  className="rounded-full border border-ink/25 bg-paper-light px-3.5 py-1 text-xs font-bold text-ink hover:border-ink hover:bg-ochre/40"
+                  className="rounded-full border-2 border-ink bg-paper-light px-3.5 py-1 text-xs font-bold text-ink shadow-ink hover:bg-ochre/60"
                 >
                   Skip intro ↓
                 </button>
                 <Link
                   href="/login"
-                  className="rounded-full border-2 border-ink bg-paper-card px-4 py-1 text-xs font-bold text-ink shadow-ink hover:bg-ochre/40"
+                  className="rounded-full border-2 border-ink bg-terracotta px-4 py-1 text-xs font-bold text-white shadow-ink hover:bg-terracotta-dark"
                 >
                   Sign in
                 </Link>
               </div>
             </div>
 
-            {/* Giant CREATORED Wordmark with Colorful Portal Inside the "O" */}
+            {/* Central "CREATORED" Wordmark (Lancelot Alternates - SS01) + Static Caption */}
             <div
               style={{
                 transform: `scale(${wordmarkScale})`,
-                transformOrigin: "58.5% 50%",
+                transformOrigin: "58.5% 44%",
                 opacity: wordmarkOpacity,
               }}
-              className="flex items-center justify-center px-4 will-change-transform"
+              className="relative z-30 flex flex-col items-center justify-center px-4 text-center will-change-transform"
             >
               <div
                 aria-label="CREATORED"
-                className="flex select-none items-center font-display uppercase leading-none tracking-tight text-ink"
-                style={{ fontSize: "clamp(3.2rem, 12.5vw, 10.5rem)" }}
+                className="wordmark-lancelot flex select-none items-center uppercase leading-none tracking-[0.04em] text-ink"
+                style={{ fontSize: "clamp(3.3rem, 12vw, 10.4rem)" }}
               >
-                <span className="sticker-title">CREAT</span>
+                {LEFT_LETTERS.map((letter, idx) => (
+                  <span
+                    key={`l-${idx}`}
+                    className="sticker-title inline-block cursor-default"
+                  >
+                    {letter}
+                  </span>
+                ))}
 
-                {/* The Colorful Living "O" Portal! */}
+                {/* The Colorful Living "O" Portal — zooms in on scroll */}
                 <span
                   aria-hidden="true"
-                  className="relative mx-[0.02em] inline-flex h-[0.82em] w-[0.82em] items-center justify-center overflow-hidden rounded-full border-[0.14em] border-ink bg-paper shadow-ink"
+                  className="relative mx-[0.04em] inline-flex h-[0.76em] w-[0.76em] items-center justify-center overflow-hidden rounded-full border-[0.11em] border-ink bg-paper shadow-ink"
                 >
-                  {/* Colorful miniature creator world peeking inside the "O" */}
-                  <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,#EBC782_0%,#DC9AA0_42%,#7AA392_75%,#4A80A4_100%)] opacity-85" />
+                  <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,#EBC782_0%,#DC9AA0_40%,#7AA392_72%,#4A80A4_100%)] opacity-90" />
                   <svg
                     viewBox="0 0 120 120"
                     className="relative z-10 h-full w-full"
                     fill="none"
                   >
-                    {/* Tiny spinning starburst */}
                     <path
                       d="M32 22 L36 32 L46 28 L38 36 L48 42 L37 43 L40 53 L32 45 L26 53 L29 42 L18 42 L27 36 L22 26 L30 32 Z"
                       fill="#A45931"
                       className="anim-star-wiggle"
                       style={{ transformOrigin: "32px 36px" }}
                     />
-                    {/* Tiny denim camera */}
                     <g className="anim-camera-snap" style={{ transformOrigin: "82px 38px" }}>
                       <rect x="64" y="26" width="34" height="22" rx="5" fill="#4A80A4" stroke="#161618" strokeWidth="2.5" />
                       <circle cx="81" cy="37" r="7" fill="#FFFDF9" stroke="#161618" strokeWidth="2.2" />
                       <circle cx="81" cy="37" r="3" fill="#161618" />
                     </g>
-                    {/* Tiny blabbering creator head */}
                     <g className="anim-head-bob" style={{ transformOrigin: "54px 86px" }}>
                       <circle cx="52" cy="82" r="18" fill="#F2D2BE" stroke="#161618" strokeWidth="2.5" />
                       <path d="M34 80 C36 60 68 60 70 80" stroke="#161618" strokeWidth="4" strokeLinecap="round" />
                       <circle cx="46" cy="80" r="2.2" fill="#161618" />
                       <circle cx="58" cy="80" r="2.2" fill="#161618" />
-                      <ellipse cx="52" cy="89" rx="4.5" ry="3.2" fill="#A45931" className="anim-blabber-mouth" style={{ transformOrigin: "52px 89px" }} />
+                      <ellipse
+                        cx="52"
+                        cy="89"
+                        rx="4.5"
+                        ry="3.2"
+                        fill="#A45931"
+                        className="anim-blabber-mouth"
+                        style={{ transformOrigin: "52px 89px" }}
+                      />
                     </g>
-                    {/* Tiny blush headphones / speech bubble */}
                     <g className="anim-bubble-blabber" style={{ transformOrigin: "92px 82px" }}>
                       <circle cx="92" cy="80" r="14" fill="#DC9AA0" stroke="#161618" strokeWidth="2.2" />
                       <path d="M86 80 H98 M88 85 H96" stroke="#FFFDF9" strokeWidth="2.5" strokeLinecap="round" />
                     </g>
-                    {/* Tiny ochre floating dot */}
-                    <circle cx="62" cy="56" r="5" fill="#EBC782" stroke="#161618" strokeWidth="1.8" className="anim-float-up" />
+                    <circle
+                      cx="62"
+                      cy="56"
+                      r="5"
+                      fill="#EBC782"
+                      stroke="#161618"
+                      strokeWidth="1.8"
+                      className="anim-float-up"
+                    />
                   </svg>
                 </span>
 
-                <span className="sticker-title">RED</span>
+                {RIGHT_LETTERS.map((letter, idx) => (
+                  <span
+                    key={`r-${idx}`}
+                    className="sticker-title inline-block cursor-default"
+                  >
+                    {letter}
+                  </span>
+                ))}
               </div>
+
+              <p className="caption-manrope mt-3.5 text-center text-sm font-normal tracking-[0.02em] text-ink-muted sm:mt-4 sm:text-base">
+                Plan. You record. We help you grow.
+              </p>
             </div>
 
-            {/* Scroll prompt at bottom of white curtain */}
+            {/* Scroll prompt pill */}
             <div
               style={{ opacity: Math.max(0, 1 - progress * 4) }}
-              className="absolute bottom-10 flex flex-col items-center gap-2 text-center"
+              className="absolute bottom-8 z-40 flex flex-col items-center gap-1.5 text-center"
             >
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink-muted">
-                Scroll to zoom inside the studio
-              </p>
-              <span className="flex h-9 w-9 animate-bounce items-center justify-center rounded-full border-2 border-ink bg-ochre text-ink shadow-ink">
+              <span className="rounded-full border-2 border-ink bg-paper-card px-4 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink shadow-ink">
+                Scroll to zoom inside
+              </span>
+              <span className="flex h-8 w-8 animate-bounce items-center justify-center rounded-full border-2 border-ink bg-ochre text-ink shadow-ink">
                 <ArrowDown className="h-4 w-4" />
               </span>
             </div>
 
-            {/* Bubbling Liquid Wave Bottom Edge of the Rising Theater Curtain */}
+            {/* Bubbling Liquid Wave Bottom Edge of Rising Theater Curtain */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-20 inset-x-0 h-24 overflow-visible"
+              className="pointer-events-none absolute -bottom-20 inset-x-0 z-40 h-24 overflow-visible"
             >
-              {/* Colorful rising liquid bubbles */}
               <div className="relative mx-auto max-w-6xl">
                 {[
-                  { left: "10%", size: "h-6 w-6", color: "bg-terracotta", delay: "0s" },
-                  { left: "24%", size: "h-9 w-9", color: "bg-ochre", delay: "0.4s" },
-                  { left: "41%", size: "h-5 w-5", color: "bg-denim", delay: "0.9s" },
-                  { left: "58%", size: "h-8 w-8", color: "bg-blush", delay: "0.2s" },
-                  { left: "73%", size: "h-6 w-6", color: "bg-eucalyptus", delay: "0.7s" },
-                  { left: "88%", size: "h-7 w-7", color: "bg-terracotta", delay: "1.1s" },
+                  { left: "8%", size: "h-6 w-6", color: "bg-terracotta", delay: "0s" },
+                  { left: "22%", size: "h-9 w-9", color: "bg-ochre", delay: "0.4s" },
+                  { left: "38%", size: "h-5 w-5", color: "bg-denim", delay: "0.9s" },
+                  { left: "54%", size: "h-8 w-8", color: "bg-blush", delay: "0.2s" },
+                  { left: "70%", size: "h-6 w-6", color: "bg-eucalyptus", delay: "0.7s" },
+                  { left: "86%", size: "h-7 w-7", color: "bg-terracotta", delay: "1.1s" },
                 ].map((b, i) => (
                   <span
                     key={i}
@@ -354,7 +452,6 @@ export function TheaterPortalHero() {
                 ))}
               </div>
 
-              {/* Wavy organic white curtain lip */}
               <svg
                 viewBox="0 0 1440 120"
                 preserveAspectRatio="none"

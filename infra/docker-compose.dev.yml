@@ -35,7 +35,8 @@ services:
       dockerfile: Dockerfile
     container_name: contentagent-backend
     env_file:
-      - ../.env.example
+      - path: ../.env
+        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-contentagent}:${POSTGRES_PASSWORD:-contentagent_dev_pass}@postgres:5432/${POSTGRES_DB:-contentagent}
       REDIS_URL: redis://redis:6379/0
@@ -44,7 +45,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-local-secret-key-change-in-production-32chars}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      CORS_ORIGINS: http://localhost:3000
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     ports:
       - "8000:8000"
     depends_on:
@@ -68,7 +70,8 @@ services:
       dockerfile: Dockerfile
     container_name: contentagent-worker
     env_file:
-      - ../.env.example
+      - path: ../.env
+        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-contentagent}:${POSTGRES_PASSWORD:-contentagent_dev_pass}@postgres:5432/${POSTGRES_DB:-contentagent}
       REDIS_URL: redis://redis:6379/0
